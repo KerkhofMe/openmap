@@ -64,6 +64,7 @@ Data\Forever\Minimap.lua
 Data\Forever\MinimapLOD.lua
 Data\Forever\Caves.lua
 Data\Forever\CaveMinimap.lua
+Data\Forever\CaveTerrain.lua
 Data\Forever\Gaps.lua
 Data\Forever\Tiles.lua
 Data\Forever\GapFills.lua
