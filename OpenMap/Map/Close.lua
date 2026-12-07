@@ -510,6 +510,7 @@ end
 --------------------------------------------------------------------------------
 
 local caves = {}                -- key -> { frame }, or false
+local terrainCaves = {}         -- painted cave maps' minimap alternatives, built only in terrain view
 local rects = {}                -- key -> { u0, v0, u1, v1 } (normalized)
 local EMPTY = {}
 local dim
@@ -624,11 +625,19 @@ local function MiniCave(layer, c)
 	return { frame = frame }
 end
 
-local function CaveFrame(layer, key)
-	local cave = caves[key]
+local function TerrainCave(key, terrain)
+	return terrain and ns.MapCaveTerrain and ns.MapCaveTerrain[key]
+end
+
+local function CaveFrame(layer, key, terrain)
+	local data = TerrainCave(key, terrain)
+	local list = data and terrainCaves or caves
+	local cave = list[key]
 	if cave == nil then
-		if key > 0 then cave = Cave(layer, key, ns.MapCaves[key]) else cave = MiniCave(layer, ns.MapCaveMinimap[-key]) end
-		caves[key] = cave
+		if data then cave = MiniCave(layer, data)
+		elseif key > 0 then cave = Cave(layer, key, ns.MapCaves[key])
+		else cave = MiniCave(layer, ns.MapCaveMinimap[-key]) end
+		list[key] = cave
 	end
 	return cave
 end
@@ -669,7 +678,7 @@ local function Surface(shown, key, r, u, v, hu, hv, steps, focus)
 	return math.max(focus, tz * (1 - Smooth(off, FOCUS_RANGE)))
 end
 
-local function UpdateUnderground(layer, conts, u, v, hu, hv, steps)
+local function UpdateUnderground(layer, conts, u, v, hu, hv, steps, terrain)
 	local shown, focus = underShown, 0
 	wipe(shown)
 	if mod.db.underground and conts then
@@ -687,10 +696,13 @@ local function UpdateUnderground(layer, conts, u, v, hu, hv, steps)
 		end
 	end
 	for key, cave in pairs(caves) do
-		if cave and not shown[key] then cave.frame:Hide() end
+		if cave and (not shown[key] or TerrainCave(key, terrain)) then cave.frame:Hide() end
+	end
+	for key, cave in pairs(terrainCaves) do
+		if cave and (not shown[key] or not TerrainCave(key, terrain)) then cave.frame:Hide() end
 	end
 	for key, t in pairs(shown) do
-		local cave = CaveFrame(layer, key)
+		local cave = CaveFrame(layer, key, terrain)
 		if cave then
 			cave.frame:Show()
 			cave.frame:SetAlpha(t)
@@ -960,7 +972,7 @@ function S.SetView(u, v, hu, hv, zoom, steps, reopening)
 	Try("underground cities' minimap", UpdateCityMinimap, u, v, hu, hv, inside)
 	cv.gapTiles = Try("minimap in the gaps", UpdateGapMinimap, conts, u, v, hu, hv,
 		mod.db.minimap and mod.db.gapMinimap and GAP_MIX * Smooth(steps, GAP_FADE) or 0)
-	local under = Try("underground", UpdateUnderground, L.under, cont, u, v, hu, hv, steps) or 0
+	local under = Try("underground", UpdateUnderground, L.under, cont, u, v, hu, hv, steps, terrain) or 0
 	-- the out-of-focus world above a cave gets heavier grain
 	Try("grain", UpdateGrain, L.grain, u, v, hu, hv, math.max(soft, math.min(1.4, under * 1.4)))
 	-- the hooks' names made once, not a new string each a frame

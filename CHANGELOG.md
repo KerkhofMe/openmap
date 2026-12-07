@@ -1,5 +1,13 @@
 # OpenMap changelog
 
+## Unreleased
+
+### Fixed
+
+- **Terrain view reaches inside caves**: caves with a painted map, including Night Web's Hollow by
+  Deathknell, show their in-game minimap in terrain view instead (#618). With terrain view off they
+  keep their painted maps.
+
 ## v0.8.17 (2026-12-05)
 
 ### New

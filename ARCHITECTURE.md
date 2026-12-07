@@ -27,7 +27,8 @@ tools/
   map-data/       Data/Reveal.lua, Data/Places.lua from the game's tables
   map-flights/    Data/FlightData.lua (the flight network)
   map-caves/      Data/Caves.lua + MapCave masks (Blizzard's cave / pre-instance maps); minimap.py:
-                  Data/CaveMinimap.lua (every other cave, from the game's minimap of it)
+                  Data/CaveMinimap.lua (every other cave, from the game's minimap of it),
+                  Data/CaveTerrain.lua (the painted caves' minimap alternatives for terrain view)
   map-data/minimap.py  Data/Minimap.lua (the minimap tiles' file IDs)
   map-data/battlegrounds.py  Data/Battlegrounds.lua (each battleground's map and its minimap tiles on it)
   map-grade/      Data/Grade.lua + MapBand / MapTerritory / MapCore masks
@@ -242,7 +243,9 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
 - **underground**: caves and pre-instance areas: Blizzard's micro maps where it made one
   (`Data/Caves.lua`; `MapCave` masks drop their frames, traced from the caves' own rooms), and
   every other cave, mine, tunnel, crypt and den as the game's minimap draws it inside
-  (`Data/CaveMinimap.lua`, its WMOs' minimap pictures, each turned as the cave lies). A cave surfaces as it comes to fill a quarter of the
+  (`Data/CaveMinimap.lua`, its WMOs' minimap pictures, each turned as the cave lies). With terrain view on,
+  a painted cave map uses its minimap alternative (`Data/CaveTerrain.lua`, `MapCaveTerrain`) where available; without one it
+  keeps its painted map. A cave surfaces as it comes to fill a quarter of the
   view, once the zoom is deep enough (`UNDER_ZOOM`), fully at about half; the surface dims round
   the one you're centred on. Over a cave the zoom goes on past the deepest setting until its map
   fills the view (`WorldMap.lua`'s `MaxZoomAt`: at the deepest zoom most caves are a speck).

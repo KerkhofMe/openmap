@@ -118,7 +118,7 @@ table CSVs, `<tex>` a texture cache. Order matters where one step reads another'
 | 2a | `tools/map-data/battlegrounds.py <cache> <WoW folder> [build]` (Forever; the build whose tables have every battleground's uiMap: 1.60.1.70959) | `Data/Battlegrounds.lua` | |
 | 3 | `tools/map-flights/flights.py <db2> OpenMap/Data/Forever/FlightData.lua` | `Data/FlightData.lua` | |
 | 4 | `tools/map-caves/build.py <cache>` (best with `OPENMAP_WOW`: it reads the caves' WMOs, `wmo.py`) | `Data/Caves.lua`, `MapCave/` | |
-| 4a | `tools/map-caves/minimap.py <cache>` (best with `OPENMAP_WOW`) | `Data/CaveMinimap.lua` | 4 |
+| 4a | `tools/map-caves/minimap.py <cache>` (best with `OPENMAP_WOW`) | `Data/CaveMinimap.lua`, `Data/CaveTerrain.lua` (painted caves in terrain view) | 4 |
 | 5 | `tools/map-grade/fetch.py`, `grade.py` (see its README) | `Data/Grade.lua`, `MapBand/`, `MapCore/` | 1 |
 | 6 | `tools/map-textures/make.py` | `MapFeather*`, `MapGrain`, `MapTooth` | |
 | 7 | `tools/map-art/import.py <db2> <tex>` | `MapArt/`, `Data/ArtEdits.lua` | `art/edits/edited/` |

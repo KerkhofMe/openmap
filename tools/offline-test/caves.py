@@ -71,7 +71,8 @@ class CaveTests(unittest.TestCase):
         self.lua.execute("ns.Safe = { IsSecret = function() return false end }\nlocal Safe = ns.Safe\n"
                          + core[start:core.index("\nend\n", start) + 5])
         g = self.lua.globals()
-        for rel in ("Data/Forever/Caves.lua", "Data/Forever/CaveMinimap.lua", "Data/Forever/Tiles.lua", "Map/Close.lua"):
+        for rel in ("Data/Forever/Caves.lua", "Data/Forever/CaveMinimap.lua", "Data/Forever/CaveTerrain.lua",
+                    "Data/Forever/Tiles.lua", "Map/Close.lua"):
             fn = self.lua.execute("return function(src, name, ns) local f = assert(loadstring(src, '@' .. name)) return f('OpenMap', ns) end")
             fn((ROOT / rel).read_text(encoding="utf-8"), rel, g.ns)
         self.lua.execute("""
@@ -180,6 +181,47 @@ class CaveTests(unittest.TestCase):
             assert(u0, 'Sunnyglade has a cave zoom target')
             Look(u, v, (u1 - u0) * 1.2, 120)
             assert(Up(8113461), 'Sunnyglade shows its in-game minimap')
+        """)
+
+    def test_deathknell_cave_follows_terrain_view(self):
+        self.lua.execute("""
+            local c = ns.MapCaves[466]           -- Night Web's Hollow, by Deathknell
+            local terrain = ns.MapCaveTerrain and ns.MapCaveTerrain[466]
+            assert(terrain and #terrain[6] > 0, 'Deathknell has its in-game minimap')
+            local u, v = S.FromYards(c[2], (c[3] + c[5]) / 2, (c[4] + c[6]) / 2)
+            local u0, _, u1 = S.CaveRectAt(u, v)
+            local function View() Look(u, v, (u1 - u0) * 1.2, 120) end
+            View()
+            assert(Up(c[11][1]) and not Up(terrain[6][1]), 'painted map by default')
+            mod.db.terrainView = true
+            View()
+            assert(Up(terrain[6][1]) and not Up(c[11][1]), 'minimap instead of painted map')
+            assert(Up(terrain[6][1]).alpha > 0.99 and underground > 0.99, 'fully surfaced')
+            mod.db.terrainView = false
+            View()
+            assert(Up(c[11][1]) and not Up(terrain[6][1]), 'painted map restored')
+            mod.db.terrainView = true
+            View()
+            mod.db.underground = false
+            View()
+            assert(not Up(c[11][1]) and not Up(terrain[6][1]), 'both hidden with caves off')
+        """)
+
+    def test_terrain_cave_sinks_and_falls_back_without_minimap_data(self):
+        self.lua.execute("""
+            local c = ns.MapCaves[466]
+            local terrain = ns.MapCaveTerrain and ns.MapCaveTerrain[466]
+            assert(terrain and #terrain[6] > 0, 'Deathknell has its in-game minimap')
+            local u, v = S.FromYards(c[2], (c[3] + c[5]) / 2, (c[4] + c[6]) / 2)
+            local u0, _, u1 = S.CaveRectAt(u, v)
+            mod.db.terrainView = true
+            Look(u, v, (u1 - u0) * 1.2, 120)
+            assert(Up(terrain[6][1]) and not Up(c[11][1]), 'terrain up')
+            Look(u, v, (u1 - u0) * 20, 120)
+            assert(not Up(terrain[6][1]) and not Up(c[11][1]), 'both sink when zoomed out')
+            ns.MapCaveTerrain = nil              -- a client with painted cave maps only
+            Look(u, v, (u1 - u0) * 1.2, 120)
+            assert(Up(c[11][1]) and not Up(terrain[6][1]), 'painted fallback')
         """)
 
     def test_nothing_round_open_ground_and_the_option_off(self):
