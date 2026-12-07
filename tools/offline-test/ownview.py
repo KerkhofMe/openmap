@@ -7,7 +7,8 @@ itself; Blizzard's map is left as it is (nothing written: #345 #347 #368). Check
 - the canvas is placed so the host map's point (x, y) is at the view's centre at the scale asked for;
 - HereBeDragons' icons (Questie's ...) land at their world point on the view, and go back to their pin;
 - the switch up and down keeps OpenMap's frames' levels and gives them back;
-- S.Rehost moves the art and icon layer onto OpenMap's frames and back, anchored as Layout has them.
+- S.Rehost moves the art and icon layer onto OpenMap's frames and back, anchored as Layout has them;
+- it's never up over OpenMap's own map of a dungeon (Dungeons.lua's view), which sits under it.
 """
 from pathlib import Path
 import re
@@ -56,8 +57,10 @@ def frames_stub():
             if self.parent then for i, c in ipairs(self.parent.children) do if c == self then table.remove(self.parent.children, i) break end end end
             self.parent = p
             if p then p.children[#p.children + 1] = self end
-            -- (as the game: a frame given another parent goes one level over it, its children with it)
+            -- (as the game: a frame given another parent goes one level over it, its children with it, and
+            -- takes its strata)
             if p then self:SetFrameLevel(p.level + 1) end
+            self.strata = nil
         end
         function f:GetChildren() return unpack(self.children) end
         function f:GetFrameLevel() return self.level end
@@ -147,6 +150,15 @@ class OwnViewTests(unittest.TestCase):
         self.lua.execute("fight = false")
         self.assertFalse(self.lua.eval("mod.OwnViewStart()"))
         self.lua.execute("fight = true")
+        self.assertTrue(self.lua.eval("mod.OwnViewStart()"))
+
+    def test_not_up_over_openmaps_own_dungeon_map(self):
+        # (Dungeons.lua's view of a dungeon sits under this view's level: the world's art drawn here covered the
+        # dungeon's map opened in a fight)
+        self.lua.execute("dungeonShown = true function mod.DungeonViewShown() return dungeonShown end")
+        self.assertFalse(self.lua.eval("mod.OwnViewStart()"))
+        self.assertFalse(self.lua.eval("mod.own.on"))
+        self.lua.execute("dungeonShown = false")
         self.assertTrue(self.lua.eval("mod.OwnViewStart()"))
 
     def test_up_at_the_view_blizzards_canvas_has(self):
@@ -260,8 +272,10 @@ class IconMirrorTests(unittest.TestCase):
                 }
             end
             -- a pins library with two icons: one on a pin of Blizzard's canvas, one at the map's edge (off the view)
+            UIParent = Frame(nil)
             pin = Frame(sc.Child)
             near = Frame(pin) near.UiMapID, near.x, near.y = 1429, 50, 50
+            pin.icon = near                          -- (the library's pin holds its icon: OnAcquired)
             near.level, near.fixed = 2101, true      -- (Questie's: a fixed level, from 2015 up)
             far = Frame(nil) far.UiMapID, far.x, far.y = 1429, 0, 0
             lib = { worldmapPins = { [near] = { uiMapID = 1429 }, [far] = { uiMapID = 1429 } } }
@@ -300,10 +314,16 @@ class IconMirrorTests(unittest.TestCase):
         self.assertEqual(p[1], "CENTER")
         self.assertTrue(self.lua.eval("near.point[2] == pin"))
 
+    def test_its_own_strata_given_back(self):
+        # (read after it was given the layer, the layer's HIGH was given back with it: over the map's panels)
+        self.assertEqual(self.lua.eval("near:GetFrameStrata()"), "HIGH")
+        self.lua.execute("fight = false mod.OwnViewStop(false)")
+        self.assertEqual(self.lua.eval("near:GetFrameStrata()"), "MEDIUM")
+
     def release(self):
         # (the library's pin released in the fight, as HereBeDragons' OnReleased: the icon hidden, on UIParent)
         self.lua.execute("""
-            UIParent = Frame(nil)
+            pin.icon = nil
             near:Hide() near:SetParent(UIParent) near:ClearAllPoints()
             for _, f in ipairs(frames) do if f.OnUpdate then f.OnUpdate(f, 1) end end
         """)
@@ -313,14 +333,73 @@ class IconMirrorTests(unittest.TestCase):
         self.release()
         self.assertTrue(self.lua.eval("near.shown"))
         self.lua.execute("fight = false mod.OwnViewStop(false)")
-        self.assertFalse(self.lua.eval("near:GetParent() == UIParent"))
-        self.assertFalse(self.lua.eval("near.shown"))
+        self.assert_let_go("near")
+
+    def assert_let_go(self, icon):
+        # (as the library keeps an icon its pin let go: hidden and anchored nowhere, so nothing of it on the
+        # screen, whatever shows it later; its own strata and level back)
+        self.assertFalse(self.lua.eval(icon + ".shown"))
+        self.assertEqual(self.lua.eval(icon + ".point"), None)
+        self.assertTrue(self.lua.eval(icon + ":GetParent() == UIParent"))
+        self.assertEqual(self.lua.eval(icon + ":GetFrameStrata()"), "MEDIUM")
 
     def test_not_given_back_to_a_pin_holding_another_icon(self):
         self.lua.execute("other = Frame(nil) pin.icon = other")
         self.lua.execute("fight = false mod.OwnViewStop(false)")
         self.assertFalse(self.lua.eval("near:GetParent() == pin"))
-        self.assertFalse(self.lua.eval("near.shown"))
+        self.assert_let_go("near")
+
+    def test_not_given_back_to_a_pin_let_go(self):
+        # (the pin released in the fight while its icon was on the view: in the library's pool, holding none;
+        # given back there, the icon sat under whichever icon took that pin next)
+        self.lua.execute("pin.icon = nil pin:Hide()")
+        self.lua.execute("fight = false mod.OwnViewStop(false)")
+        self.assertFalse(self.lua.eval("near:GetParent() == pin"))
+        self.assert_let_go("near")
+        self.assertEqual(self.lua.eval("near.level"), 2101)
+
+    def test_townsfolk_icon_let_go_before_the_fight(self):
+        # (#510 #514: a Questie townsfolk icon, its pin let go on an earlier map, on UIParent; in view in the
+        # fight, then the map closed: never shown in the middle of the screen)
+        self.lua.execute("""
+            folk = Frame(UIParent) folk.UiMapID, folk.x, folk.y = 1429, 51, 50 folk.isManualIcon = true
+            folk:Hide()
+            lib.worldmapPins[folk] = { uiMapID = 1429 }
+            for _, f in ipairs(frames) do if f.OnUpdate then f.OnUpdate(f, 1) end end
+        """)
+        self.assertTrue(self.lua.eval("folk.shown"))
+        self.lua.execute("mod.OwnViewStop(false)")
+        self.assert_let_go("folk")
+
+    def test_noted_again_by_the_next_fight(self):
+        # (one let go was left on the view: the next fight's didn't note it, so its level was never given back)
+        self.release()
+        self.lua.execute("fight = false mod.OwnViewStop(false)")
+        self.lua.execute("fight = true mod.OwnViewStart() mod.own.u, mod.own.v, mod.own.zoom = 0.5, 0.5, 8 mod.OwnViewPlace()")
+        self.assertTrue(self.lua.eval("near.shown"))
+        self.assertGreater(self.lua.eval("near.level"), 9000)
+        self.lua.execute("fight = false mod.OwnViewStop(false)")
+        self.assert_let_go("near")
+        self.assertEqual(self.lua.eval("near.level"), 2101)
+        self.assertTrue(self.lua.eval("near.fixed"))
+
+
+class DungeonViewTests(unittest.TestCase):
+    """OpenMap's own map of a dungeon (Dungeons.lua's view) and the own view are never up together in a fight"""
+
+    DUNGEONS = (ROOT / "Map" / "Dungeons.lua").read_text(encoding="utf-8")
+
+    def test_a_dungeons_map_opened_in_a_fight_puts_the_own_view_away(self):
+        fn = re.search(r"\nlocal function OpenView\(.*?\nend\n", self.DUNGEONS, re.S)
+        self.assertIsNotNone(fn)
+        stop, show = fn.group(0).find("mod.OwnViewStop(false)"), fn.group(0).find("view:Show()")
+        self.assertGreater(stop, -1)
+        self.assertLess(stop, show)
+
+    def test_back_to_the_world_in_a_fight_the_own_view_comes_up(self):
+        m = re.search(r'\tview:SetScript\("OnHide", function\(\)\n(.*?)\n\tend\)', self.DUNGEONS, re.S)
+        self.assertIsNotNone(m)
+        self.assertIn("if InCombatLockdown() and map:IsShown() and mod.OwnViewStart then", m.group(1))
 
 
 class RehostTests(unittest.TestCase):
